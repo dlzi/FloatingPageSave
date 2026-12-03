@@ -2,7 +2,7 @@
     'use strict';
 
     // Admin chrome and interactive controls that the floating button must not cover.
-    var CONTROL_SELECTOR = '#pw-masthead, #pw-masthead-mobile, #pw-admin-side, #pw-footer, #pw-content-head-buttons, #offcanvas-toggle, .ui-dialog, .uk-offcanvas, a, button, input, select, textarea, [role="button"]';
+    var CONTROL_SELECTOR = '#pw-masthead, #pw-masthead-mobile, .pw-masthead, #pw-admin-side, #sidebar, #pw-footer, .pw-footer, #pw-content-head-buttons, #head_button, #offcanvas-toggle, .ui-dialog, .uk-offcanvas, .uk-modal.uk-open, a, button, input, select, textarea, [role="button"]';
 
     // Removes IDs from copied descendants so every ID stays unique on the page.
     function stripDescendantIds(root) {
@@ -12,7 +12,10 @@
 
     // Copies a native control's markup, without its IDs.
     function copyContent(from, to) {
-        to.innerHTML = from.innerHTML;
+        to.textContent = '';
+        for (var i = 0; i < from.childNodes.length; i++) {
+            to.appendChild(from.childNodes[i].cloneNode(true));
+        }
         stripDescendantIds(to);
     }
 
@@ -22,7 +25,7 @@
 
     function start() {
         var form = document.getElementById('ProcessPageEdit');
-        var content = document.getElementById('content');
+        var content = document.querySelector('#content > .pw-container') || document.getElementById('content');
         if (!form || !content || document.body.classList.contains('modal')) return;
 
         var config = (window.ProcessWire && ProcessWire.config.FloatingPageSave) || {};
@@ -62,7 +65,11 @@
             toggle.type = 'button';
             toggle.className = nativeToggle.className;
             toggle.classList.remove('pw-head-button', 'pw-dropdown-init', 'pw-dropdown-toggle', 'pw-dropdown-toggle-click');
-            toggle.setAttribute('aria-label', nativeToggle.getAttribute('aria-label') || source.textContent.trim());
+            var label = source.textContent.trim();
+            var menuLabel = typeof config.menuLabel === 'string' && config.menuLabel
+                ? config.menuLabel.replace('%s', label).trim()
+                : label;
+            toggle.setAttribute('aria-label', nativeToggle.getAttribute('aria-label') || menuLabel);
             toggle.setAttribute('aria-haspopup', 'menu');
             toggle.setAttribute('aria-expanded', 'false');
             copyContent(nativeToggle, toggle);
@@ -72,7 +79,13 @@
             menu = nativeMenu.cloneNode(true);
             stripDescendantIds(menu);
             menu.id = 'FloatingPageSaveMenu';
+            menu.removeAttribute('data-pw-dropdown-input');
             menu.classList.remove('pw-dropdown-ready');
+            for (var c = menu.classList.length - 1; c >= 0; c--) {
+                if (/^pw-button-dropdown-\d+$/.test(menu.classList[c])) {
+                    menu.classList.remove(menu.classList[c]);
+                }
+            }
             menu.style.position = 'fixed';
             menu.style.display = 'none';
             menu.style.zIndex = '200';
@@ -101,7 +114,7 @@
                     copied.addEventListener('click', function (event) {
                         event.preventDefault();
                         hideMenu();
-                        original.click();
+                        if (!source.disabled && source.getClientRects().length) original.click();
                     });
                 }(copiedItems[i], nativeItems[i]));
             }
@@ -139,10 +152,18 @@
             if (!source.disabled && source.getClientRects().length) source.click();
         });
 
-        // Cached so scroll-driven placement does not requery the whole page on every frame.
+        // Cached and pre-filtered outside content so scroll-driven placement does not scan the whole form every frame.
         // The cache is cleared on resize, tab changes and template changes.
         function controls() {
-            if (!controlCache) controlCache = document.querySelectorAll(CONTROL_SELECTOR);
+            if (!controlCache) {
+                var all = document.querySelectorAll(CONTROL_SELECTOR);
+                controlCache = [];
+                for (var i = 0; i < all.length; i++) {
+                    var control = all[i];
+                    if (wrapper.contains(control) || control === menu || (menu && menu.contains(control)) || content.contains(control)) continue;
+                    controlCache.push(control);
+                }
+            }
             return controlCache;
         }
 
@@ -150,8 +171,9 @@
             var list = controls();
             for (var i = 0; i < list.length; i++) {
                 var control = list[i];
-                if (wrapper.contains(control) || control === menu || (menu && menu.contains(control)) || content.contains(control)) continue;
-                if (control.getClientRects().length && intersects(rect, control.getBoundingClientRect())) return false;
+                if (!control.isConnected) continue;
+                var bounds = control.getBoundingClientRect();
+                if (bounds.width > 0 && bounds.height > 0 && intersects(rect, bounds)) return false;
             }
             var xs = [rect.left + 2, (rect.left + rect.right) / 2, rect.right - 2];
             var ys = [rect.top + 2, (rect.top + rect.bottom) / 2, rect.bottom - 2];
@@ -159,7 +181,7 @@
                 for (var y = 0; y < ys.length; y++) {
                     var hit = document.elementFromPoint(xs[x], ys[y]);
                     if (hit && hit !== menu && !(menu && menu.contains(hit)) &&
-                        hit.closest('a, button, input, select, textarea, [role="button"], nav, header, footer, .ui-dialog')) return false;
+                        hit.closest('a, button, input, select, textarea, [role="button"], nav, header, footer, .ui-dialog, .uk-modal.uk-open')) return false;
                 }
             }
             return true;
@@ -259,12 +281,18 @@
             controlCache = null;
             schedule();
         });
-        // Capture scroll events from any element, so nested scroll containers also reposition the button.
-        document.addEventListener('scroll', schedule, { passive: true, capture: true });
-        document.addEventListener('wiretabclick', function () {
-            controlCache = null;
+        // Capture scroll events from ancestor/page scroll containers, ignoring inner form scrollboxes.
+        document.addEventListener('scroll', function (event) {
+            var target = event.target;
+            if (target !== document && target !== form && target instanceof Node && form.contains(target)) return;
             schedule();
-        });
+        }, { passive: true, capture: true });
+        if (window.jQuery) {
+            window.jQuery(document).on('wiretabclick', function () {
+                controlCache = null;
+                schedule();
+            });
+        }
         var template = document.getElementById('template');
         if (template) {
             template.addEventListener('change', function () {
@@ -280,7 +308,13 @@
             });
             var observed = toggle ? [source, nativeToggle] : [source];
             for (var o = 0; o < observed.length; o++) {
-                mutations.observe(observed[o], { attributes: true, characterData: true, childList: true, subtree: true });
+                mutations.observe(observed[o], {
+                    attributes: true,
+                    attributeFilter: ['disabled', 'style'],
+                    characterData: true,
+                    childList: true,
+                    subtree: true
+                });
             }
         }
         if (window.ResizeObserver) {

@@ -16,7 +16,7 @@ class FloatingPageSave extends WireData implements Module, ConfigurableModule {
             'summary' => 'Shows a Save shortcut beside the page editor when space permits.',
             'author' => 'Daniel Zilli',
             'href' => 'https://github.com/dlzi/floatingpagesave',
-            'version' => 107,
+            'version' => 108,
             'autoload' => 'template=admin, process=ProcessPageEdit',
             'singular' => true,
             'requires' => 'ProcessWire>=3.0.0, PHP>=7.4',
@@ -52,7 +52,7 @@ class FloatingPageSave extends WireData implements Module, ConfigurableModule {
     }
 
     public function ready(): void {
-        $this->addHookBefore('ProcessPageEdit::execute', function (): void {
+        $this->addHookAfter('ProcessPageEdit::execute', function (): void {
             $wire = $this->wire();
             if ($wire->config->ajax || $wire->input->get('modal')) return;
 
@@ -60,9 +60,10 @@ class FloatingPageSave extends WireData implements Module, ConfigurableModule {
             $wire->config->js('FloatingPageSave', [
                 'position' => $settings['vertical_position'],
                 'side' => $settings['side'],
+                'menuLabel' => $this->_('%s options'),
             ]);
             $wire->config->scripts->add(
-                $wire->config->urls('FloatingPageSave') . 'FloatingPageSave.js?v=' . $this->version()
+                $wire->config->urls->get('FloatingPageSave') . 'FloatingPageSave.js?v=' . $this->version()
             );
         });
     }
