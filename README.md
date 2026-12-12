@@ -5,6 +5,8 @@
 
 > Adds a floating copy of the native Save control to ProcessWire's page editor so it stays within reach while you scroll long pages.
 
+![Demo](docs/floating-save-admin.png)
+
 Clicks go to the original Save controls, so ProcessWire validation, permissions, and save hooks work as usual.
 
 ## Features
@@ -44,7 +46,7 @@ Clicks go to the original Save controls, so ProcessWire validation, permissions,
 
 ## Usage
 
-Open any regular page edit screen. A floating Save button appears beside the editor and stays visible as you scroll. Use it exactly like the native Save button.
+Once installed, a floating Save button appears beside the editor on page edit screens (including users, roles, permissions, and languages) as well as setup and module edit screens (templates, fields, modules, and language translations). It stays visible as you scroll — use it exactly like the native Save button.
 
 ## Configuration
 
@@ -54,13 +56,14 @@ Go to **Modules → Configure → Floating Page Save**.
 |--------|---------|-------------|
 | Vertical position | Middle | Top, Middle, or Bottom, relative to the visible portion of the editing form. |
 | Side | Right | Right or Left of the editor. |
+| Setup & module editors | Checked | Also show on template, field, module, and language translation edit screens. |
 
 > **Note:** The button uses existing space beside the editor. It does not widen or move the form.
 
 ## Behavior
 
-- Appears only on regular page edit screens, and only when the chosen side has enough room.
-- Hides when the browser window narrows or the native Save control is unavailable.
+- Appears on page editors (including users, roles, permissions, and languages) and optionally on template, field, module, and language translation editors when the chosen side has enough room.
+- Hides when the page already fits in the viewport without meaningful scrolling, when the browser window narrows, or when the native Save control is unavailable.
 - Leaves the original Save buttons in place.
 - Tracks scrolling, including nested scroll containers, as well as resizing and browser zoom.
 

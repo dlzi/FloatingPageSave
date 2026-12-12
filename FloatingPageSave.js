@@ -3,6 +3,8 @@
 
     // Admin chrome and interactive controls that the floating button must not cover.
     var CONTROL_SELECTOR = '#pw-masthead, #pw-masthead-mobile, .pw-masthead, #pw-admin-side, #sidebar, #pw-footer, .pw-footer, #pw-content-head-buttons, #head_button, #offcanvas-toggle, .ui-dialog, .uk-offcanvas, .uk-modal.uk-open, a, button, input, select, textarea, [role="button"]';
+    // Only show when the page (or scroll container) overflows the viewport by more than 5%.
+    var MIN_SCROLL_RATIO = 1.05;
 
     // Removes IDs from copied descendants so every ID stays unique on the page.
     function stripDescendantIds(root) {
@@ -24,15 +26,21 @@
     }
 
     function start() {
-        var form = document.getElementById('ProcessPageEdit');
+        var config = (window.ProcessWire && ProcessWire.config.FloatingPageSave) || {};
+        var formSelector = typeof config.form === 'string' && config.form ? config.form : '#ProcessPageEdit';
+        var buttonSelectors = Array.isArray(config.buttons) && config.buttons.length ?
+            config.buttons : ['#submit_save_unpublished', '#submit_save', '#submit_publish'];
         var content = document.querySelector('#content > .pw-container') || document.getElementById('content');
+        var form = content && content.querySelector(formSelector);
         if (!form || !content || document.body.classList.contains('modal')) return;
 
-        var config = (window.ProcessWire && ProcessWire.config.FloatingPageSave) || {};
         var side = config.side === 'left' ? 'left' : 'right';
         var position = ['top', 'middle', 'bottom'].indexOf(config.position) >= 0 ? config.position : 'middle';
-        var source = form.querySelector('#submit_save_unpublished') ||
-            form.querySelector('#submit_save') || form.querySelector('#submit_publish');
+        var source = null;
+        for (var s = 0; s < buttonSelectors.length; s++) {
+            source = form.querySelector(buttonSelectors[s]);
+            if (source) break;
+        }
         if (!source) return;
 
         // Copy the native controls, while keeping all submissions on the original form.
@@ -225,10 +233,27 @@
             toggle.setAttribute('aria-expanded', 'true');
         }
 
+        function isScrollable() {
+            var root = document.scrollingElement || document.documentElement;
+            if (root && root.clientHeight > 0 && root.scrollHeight > root.clientHeight * MIN_SCROLL_RATIO) {
+                return true;
+            }
+            var node = form.parentElement;
+            while (node && node !== root && node !== document.documentElement) {
+                if (node.clientHeight > 0 && node.scrollHeight > node.clientHeight * MIN_SCROLL_RATIO) {
+                    var overflowY = window.getComputedStyle(node).overflowY;
+                    if (overflowY === 'auto' || overflowY === 'scroll') return true;
+                }
+                node = node.parentElement;
+            }
+            return false;
+        }
+
         function place() {
             hideMenu();
             wrapper.style.visibility = 'hidden';
             if (!source.isConnected || source.disabled || !source.getClientRects().length) return;
+            if (!isScrollable()) return;
 
             if (toggle) {
                 var showToggle = nativeToggle.getClientRects().length > 0;
@@ -319,6 +344,7 @@
         }
         if (window.ResizeObserver) {
             var observer = new ResizeObserver(schedule);
+            observer.observe(document.body);
             observer.observe(content);
             observer.observe(wrapper);
         }

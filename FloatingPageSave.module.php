@@ -9,6 +9,36 @@ class FloatingPageSave extends WireData implements Module, ConfigurableModule {
 
     const POSITIONS = ['top', 'middle', 'bottom'];
     const SIDES = ['right', 'left'];
+    const PAGE_EDITOR = [
+        'form' => '#ProcessPageEdit',
+        'buttons' => ['#submit_save_unpublished', '#submit_save', '#submit_publish'],
+    ];
+    const SETUP_EDITORS = [
+        'ProcessTemplate::executeEdit' => [
+            'form' => '#ProcessTemplateEdit',
+            'buttons' => ['button[type="submit"].pw-head-button', '#Inputfield_submit'],
+        ],
+        'ProcessField::executeEdit' => [
+            'form' => '#ProcessFieldEdit',
+            'buttons' => ['#Inputfield_submit_save_field', 'button[name="submit_save_field"]', 'button[type="submit"].pw-head-button'],
+        ],
+        'ProcessModule::executeEdit' => [
+            'form' => '#ModuleEditForm, #ModuleEditRawForm',
+            'buttons' => [
+                '#Inputfield_submit_save_module',
+                'button[name="submit_save_module"]',
+                'button[name="submit_save_module_config_json"]',
+                'button[type="submit"].pw-head-button',
+            ],
+        ],
+        'ProcessLanguageTranslator::executeEdit' => [
+            'form' => 'form.InputfieldForm',
+            'buttons' => ['#save_translations', 'button[type="submit"].pw-head-button'],
+        ],
+    ];
+
+    /** @var bool */
+    private $attached = false;
 
     public static function getModuleInfo(): array {
         return [
@@ -16,8 +46,8 @@ class FloatingPageSave extends WireData implements Module, ConfigurableModule {
             'summary' => 'Shows a Save shortcut beside the page editor when space permits.',
             'author' => 'Daniel Zilli',
             'href' => 'https://github.com/dlzi/floatingpagesave',
-            'version' => 108,
-            'autoload' => 'template=admin, process=ProcessPageEdit',
+            'version' => 109,
+            'autoload' => 'template=admin',
             'singular' => true,
             'requires' => 'ProcessWire>=3.0.0, PHP>=7.4',
             'icon' => 'save',
@@ -49,23 +79,52 @@ class FloatingPageSave extends WireData implements Module, ConfigurableModule {
         }
         $side->value = $settings['side'];
         $inputfields->add($side);
+
+        $setup = $modules->get('InputfieldCheckbox');
+        $setup->name = 'include_setup_editors';
+        $setup->label = $this->_('Setup & module editors');
+        $setup->checkboxLabel = $this->_('Also show on template, field, module, and language translation edit screens');
+        $setup->description = $this->_('Page editors (including users, roles, permissions, and languages) are always enabled.');
+        $setup->attr('checked', $settings['include_setup_editors'] ? 'checked' : '');
+        $inputfields->add($setup);
     }
 
     public function ready(): void {
-        $this->addHookAfter('ProcessPageEdit::execute', function (): void {
-            $wire = $this->wire();
-            if ($wire->config->ajax || $wire->input->get('modal')) return;
+        $settings = $this->settings();
 
-            $settings = $this->settings();
-            $wire->config->js('FloatingPageSave', [
-                'position' => $settings['vertical_position'],
-                'side' => $settings['side'],
-                'menuLabel' => $this->_('%s options'),
-            ]);
-            $wire->config->scripts->add(
-                $wire->config->urls->get('FloatingPageSave') . 'FloatingPageSave.js?v=' . $this->version()
-            );
+        $this->addHookAfter('ProcessPageEdit::execute', function () use ($settings): void {
+            $this->attach($settings, self::PAGE_EDITOR);
         });
+
+        if (!$settings['include_setup_editors']) return;
+
+        foreach (self::SETUP_EDITORS as $hook => $target) {
+            $this->addHookAfter($hook, function () use ($settings, $target): void {
+                $this->attach($settings, $target);
+            });
+        }
+    }
+
+    /**
+     * Attaches the floating Save script and config for the active edit screen.
+     */
+    private function attach(array $settings, array $target): void {
+        if ($this->attached) return;
+
+        $wire = $this->wire();
+        if ($wire->config->ajax || $wire->input->get('modal')) return;
+
+        $this->attached = true;
+        $wire->config->js('FloatingPageSave', [
+            'position' => $settings['vertical_position'],
+            'side' => $settings['side'],
+            'menuLabel' => $this->_('%s options'),
+            'form' => $target['form'],
+            'buttons' => $target['buttons'],
+        ]);
+        $wire->config->scripts->add(
+            $wire->config->urls->get('FloatingPageSave') . 'FloatingPageSave.js?v=' . $this->version()
+        );
     }
 
     /**
@@ -74,10 +133,12 @@ class FloatingPageSave extends WireData implements Module, ConfigurableModule {
     private function settings(): array {
         $position = $this->get('vertical_position');
         $side = $this->get('side');
+        $includeSetup = $this->get('include_setup_editors');
 
         return [
             'vertical_position' => in_array($position, self::POSITIONS, true) ? $position : 'middle',
             'side' => in_array($side, self::SIDES, true) ? $side : 'right',
+            'include_setup_editors' => $includeSetup === null ? true : (bool) $includeSetup,
         ];
     }
 

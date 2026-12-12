@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.9] - 2026-12-12
+
+### Added
+- Support for setup and module edit screens (templates, fields, modules, and language translations), configurable via the **Setup & module editors** option (enabled by default).
+- Hide the floating Save button when the page or scroll container already fits in the viewport without meaningful scrolling (`MIN_SCROLL_RATIO = 1.05`).
+- Demo screenshot in `README.md`.
+
 ## [1.0.8] - 2026-12-02
 
 ### Fixed
