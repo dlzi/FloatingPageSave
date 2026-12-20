@@ -46,7 +46,7 @@ class FloatingPageSave extends WireData implements Module, ConfigurableModule {
             'summary' => 'Shows a Save shortcut beside the page editor when space permits.',
             'author' => 'Daniel Zilli',
             'href' => 'https://github.com/dlzi/floatingpagesave',
-            'version' => 109,
+            'version' => 110,
             'autoload' => 'template=admin',
             'singular' => true,
             'requires' => 'ProcessWire>=3.0.0, PHP>=7.4',

@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.1.0] - 2026-12-20
+
+### Fixed
+- Keep the cloned dropdown menu open during tiny scroll nudges instead of dismissing it on every scroll event; close it only when the button hides, resizes, or drifts more than 2px from where the menu opened.
+- Close the dropdown menu on `focusin` when keyboard focus leaves both the floating button wrapper and the menu.
+- Keep `title` and `aria-label` in sync with the native Save controls and avoid re-cloning child nodes on attribute-only mutations.
+
 ## [1.0.9] - 2026-12-12
 
 ### Added

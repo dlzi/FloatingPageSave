@@ -65,6 +65,16 @@
         var menu = null;
         var menuLimit = -1;
         var controlCache = null;
+        var lastLeft = null;
+        var lastTop = null;
+
+        function toggleMenuLabel() {
+            var label = source.textContent.trim();
+            var menuLabel = typeof config.menuLabel === 'string' && config.menuLabel
+                ? config.menuLabel.replace('%s', label).trim()
+                : label;
+            return nativeToggle.getAttribute('aria-label') || menuLabel;
+        }
 
         if (nativeToggle && nativeToggle.classList.contains('pw-button-dropdown-toggle') &&
             nativeMenu && nativeMenu.classList.contains('pw-button-dropdown')) {
@@ -73,11 +83,7 @@
             toggle.type = 'button';
             toggle.className = nativeToggle.className;
             toggle.classList.remove('pw-head-button', 'pw-dropdown-init', 'pw-dropdown-toggle', 'pw-dropdown-toggle-click');
-            var label = source.textContent.trim();
-            var menuLabel = typeof config.menuLabel === 'string' && config.menuLabel
-                ? config.menuLabel.replace('%s', label).trim()
-                : label;
-            toggle.setAttribute('aria-label', nativeToggle.getAttribute('aria-label') || menuLabel);
+            toggle.setAttribute('aria-label', toggleMenuLabel());
             toggle.setAttribute('aria-haspopup', 'menu');
             toggle.setAttribute('aria-expanded', 'false');
             copyContent(nativeToggle, toggle);
@@ -131,12 +137,16 @@
         document.body.appendChild(wrapper);
 
         // Keep the copies in step with the native controls when ProcessWire changes their label or state.
-        function sync() {
-            copyContent(source, button);
+        function sync(copyChildren) {
+            if (copyChildren) copyContent(source, button);
             button.disabled = source.disabled;
+            button.title = source.title;
+            if (source.hasAttribute('aria-label')) button.setAttribute('aria-label', source.getAttribute('aria-label'));
+            else button.removeAttribute('aria-label');
             if (toggle) {
-                copyContent(nativeToggle, toggle);
+                if (copyChildren) copyContent(nativeToggle, toggle);
                 toggle.disabled = !!nativeToggle.disabled;
+                toggle.setAttribute('aria-label', toggleMenuLabel());
             }
         }
 
@@ -146,6 +156,9 @@
                 else showMenu();
             });
             document.addEventListener('pointerdown', function (event) {
+                if (!wrapper.contains(event.target) && !menu.contains(event.target)) hideMenu();
+            });
+            document.addEventListener('focusin', function (event) {
                 if (!wrapper.contains(event.target) && !menu.contains(event.target)) hideMenu();
             });
             document.addEventListener('keydown', function (event) {
@@ -249,11 +262,23 @@
             return false;
         }
 
-        function place() {
+        function hide() {
             hideMenu();
             wrapper.style.visibility = 'hidden';
-            if (!source.isConnected || source.disabled || !source.getClientRects().length) return;
-            if (!isScrollable()) return;
+            lastLeft = null;
+            lastTop = null;
+        }
+
+        function place() {
+            wrapper.style.visibility = 'hidden';
+            if (!source.isConnected || source.disabled || !source.getClientRects().length) {
+                hide();
+                return;
+            }
+            if (!isScrollable()) {
+                hide();
+                return;
+            }
 
             if (toggle) {
                 var showToggle = nativeToggle.getClientRects().length > 0;
@@ -270,10 +295,16 @@
             var gapStart = side === 'right' ? contentRect.right : 0;
             var gapEnd = side === 'right' ? width : contentRect.left;
             var gap = gapEnd - gapStart;
-            if (!buttonWidth || !buttonHeight || gap < buttonWidth + 32) return;
+            if (!buttonWidth || !buttonHeight || gap < buttonWidth + 32) {
+                hide();
+                return;
+            }
             var visibleTop = Math.max(16, formRect.top);
             var visibleBottom = Math.min(height - 16, formRect.bottom);
-            if (visibleBottom - visibleTop < buttonHeight + 32) return;
+            if (visibleBottom - visibleTop < buttonHeight + 32) {
+                hide();
+                return;
+            }
             if (menu) {
                 var limit = Math.floor(gap - 32);
                 if (limit !== menuLimit) {
@@ -287,7 +318,18 @@
                 position === 'bottom' ? visibleBottom - buttonHeight - 16 :
                     (visibleTop + visibleBottom - buttonHeight) / 2;
             var rect = { left: left, right: left + buttonWidth, top: top, bottom: top + buttonHeight };
-            if (!available(rect)) return;
+            if (!available(rect)) {
+                hide();
+                return;
+            }
+
+            if (lastLeft !== null && (Math.abs(left - lastLeft) > 2 || Math.abs(top - lastTop) > 2)) {
+                hideMenu();
+            }
+            if (!menu || menu.style.display !== 'block') {
+                lastLeft = left;
+                lastTop = top;
+            }
 
             wrapper.style.left = left + 'px';
             wrapper.style.top = top + 'px';
@@ -302,6 +344,7 @@
         }
 
         window.addEventListener('resize', function () {
+            hideMenu();
             menuLimit = -1;
             controlCache = null;
             schedule();
@@ -327,15 +370,22 @@
         }
 
         if (window.MutationObserver) {
-            var mutations = new MutationObserver(function () {
-                sync();
+            var mutations = new MutationObserver(function (records) {
+                var copyChildren = false;
+                for (var r = 0; r < records.length; r++) {
+                    if (records[r].type !== 'attributes') {
+                        copyChildren = true;
+                        break;
+                    }
+                }
+                sync(copyChildren);
                 schedule();
             });
             var observed = toggle ? [source, nativeToggle] : [source];
             for (var o = 0; o < observed.length; o++) {
                 mutations.observe(observed[o], {
                     attributes: true,
-                    attributeFilter: ['disabled', 'style'],
+                    attributeFilter: ['disabled', 'style', 'title', 'aria-label'],
                     characterData: true,
                     childList: true,
                     subtree: true
